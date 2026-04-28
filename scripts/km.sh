@@ -176,6 +176,60 @@ print(f'URL:     {d.get(\"_links\",{}).get(\"base\",\"\")}{d.get(\"_links\",{}).
   fi
 }
 
+km_update() {
+  local id="" file="" minor="false"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --file=*)   file="${1#--file=}" ;;
+      --minor)    minor="true" ;;
+      *) id="$1" ;;
+    esac
+    shift
+  done
+  if [ -z "$id" ] || [ -z "$file" ]; then
+    echo "Usage: km update <pageId> --file=content.html [--minor]"
+    return 1
+  fi
+  local current
+  current=$(km_api_call GET "/content/${id}?expand=version")
+  local current_version current_title current_type
+  current_version=$(python3 -c "import json,sys; d=json.load(sys.stdin); print(d['version']['number'])" <<< "$current")
+  current_title=$(python3 -c "import json,sys; d=json.load(sys.stdin); print(d['title'])" <<< "$current")
+  current_type=$(python3 -c "import json,sys; d=json.load(sys.stdin); print(d['type'])" <<< "$current")
+  local new_version=$((current_version + 1))
+  local body_value
+  if [ -f "$file" ]; then
+    body_value="$(cat "$file")"
+  else
+    body_value="$file"
+  fi
+  local body_json
+  body_json=$(python3 -c "
+import json, sys
+minor_edit = False if '$minor' == 'false' else True
+body = {
+  'id': '$id',
+  'type': '$current_type',
+  'title': '$current_title',
+  'version': {'number': $new_version, 'minorEdit': minor_edit},
+  'body': {'storage': {'value': sys.stdin.read(), 'representation': 'storage'}}
+}
+print(json.dumps(body, ensure_ascii=False))
+" <<< "$body_value")
+  local resp
+  resp=$(km_api_call PUT "/content/${id}" "$body_json")
+  if [ -t 1 ]; then
+    python3 -c "
+import json, sys
+d=json.load(sys.stdin)
+print(f'Updated: {d.get(\"id\",\"?\")} to version {d.get(\"version\",{}).get(\"number\",\"?\")}')
+print(f'URL: {d.get(\"_links\",{}).get(\"base\",\"\")}{d.get(\"_links\",{}).get(\"webui\",\"?\")}')
+" <<< "$resp"
+  else
+    echo "$resp"
+  fi
+}
+
 case "${1:-help}" in
   config)
     shift
@@ -192,6 +246,8 @@ case "${1:-help}" in
     shift; km_search "$@" ;;
   get)
     shift; km_get "$@" ;;
+  update)
+    shift; km_update "$@" ;;
   help|--help|-h)
     echo "km — Confluence KM CLI"
     echo "Commands: config, create, update, search, get, delete"
