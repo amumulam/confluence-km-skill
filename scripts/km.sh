@@ -64,6 +64,69 @@ km_config_set() {
   echo "Set $key = $value"
 }
 
+km_api_call() {
+  local method="$1" path="$2" body="${3:-}"
+  local base_url="$(km_yaml_get base_url)"
+  local token="$(km_yaml_get token)"
+  if [ -z "$base_url" ] || [ -z "$token" ]; then
+    echo "Error: base_url or token not set. Run: km config set"
+    return 1
+  fi
+  local url="${base_url}/rest/api${path}"
+  local args=(-s -X "$method" -H "Authorization: Bearer $token" -H "Content-Type: application/json")
+  if [ -n "$body" ]; then args+=(-d "$body"); fi
+  curl "${args[@]}" "$url"
+}
+
+km_create() {
+  local title="" file="" space="" type=""
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --title=*)  title="${1#--title=}" ;;
+      --file=*)   file="${1#--file=}" ;;
+      --space=*)  space="${1#--space=}" ;;
+      --type=*)   type="${1#--type=}" ;;
+      *) echo "Unknown option: $1"; return 1 ;;
+    esac
+    shift
+  done
+  space="${space:-$(km_yaml_get default_space_key)}"
+  type="${type:-$(km_yaml_get default_type)}"
+  if [ -z "$title" ] || [ -z "$file" ]; then
+    echo "Usage: km create --title=\"My Page\" --file=content.html [--space=X] [--type=page|blogpost]"
+    return 1
+  fi
+  local body_value
+  if [ -f "$file" ]; then
+    body_value="$(cat "$file")"
+  else
+    body_value="$file"
+  fi
+  local body_json
+  body_json=$(python3 -c "
+import json, sys
+body = {
+  'type': '$type',
+  'title': '$title',
+  'space': {'key': '$space'},
+  'body': {'storage': {'value': sys.stdin.read(), 'representation': 'storage'}}
+}
+print(json.dumps(body, ensure_ascii=False))
+" <<< "$body_value")
+  local resp
+  resp=$(km_api_call POST "/content" "$body_json")
+  if [ -t 1 ]; then
+    python3 -c "
+import json, sys
+d=json.load(sys.stdin)
+print(f'Created: {d.get(\"id\",\"?\")} — {d.get(\"title\",\"?\")}')
+print(f'URL: {d.get(\"_links\",{}).get(\"base\",\"\")}{d.get(\"_links\",{}).get(\"webui\",\"?\")}')
+" <<< "$resp"
+  else
+    echo "$resp"
+  fi
+}
+
 case "${1:-help}" in
   config)
     shift
@@ -74,6 +137,8 @@ case "${1:-help}" in
       set)    km_config_set "$2" "$3" ;;
       *)      echo "Usage: km config [init|show|set <key> <value>]" ;;
     esac ;;
+  create)
+    shift; km_create "$@" ;;
   help|--help|-h)
     echo "km — Confluence KM CLI"
     echo "Commands: config, create, update, search, get, delete"
