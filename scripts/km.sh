@@ -230,6 +230,16 @@ print(f'URL: {d.get(\"_links\",{}).get(\"base\",\"\")}{d.get(\"_links\",{}).get(
   fi
 }
 
+km_delete() {
+  local id="$1"
+  if [ -z "$id" ]; then
+    echo "Usage: km delete <pageId>"
+    return 1
+  fi
+  km_api_call DELETE "/content/${id}"
+  echo "Deleted: $id"
+}
+
 case "${1:-help}" in
   config)
     shift
@@ -248,6 +258,8 @@ case "${1:-help}" in
     shift; km_get "$@" ;;
   update)
     shift; km_update "$@" ;;
+  delete)
+    shift; km_delete "$1" ;;
   help|--help|-h)
     echo "km — Confluence KM CLI"
     echo "Commands: config, create, update, search, get, delete"
