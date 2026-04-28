@@ -1,0 +1,4 @@
+base_url: https://your-confluence.example.com
+token: ""
+default_space_key: ~YOUR_USER_ID
+default_type: page
