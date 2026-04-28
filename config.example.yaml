@@ -1,0 +1,8 @@
+# Confluence KM Skill Configuration
+# Copy this file to ~/.km/config.yaml and fill in your values
+# NEVER commit this file with real tokens to git
+
+base_url: https://your-confluence.example.com   # Your Confluence Data Center URL (no trailing /rest/api)
+token: ""                                        # Your Personal Access Token (Bearer auth, NOT Basic auth)
+default_space_key: ~YOUR_USER_ID                 # Default space key for create/search operations
+default_type: page                               # page or blogpost
