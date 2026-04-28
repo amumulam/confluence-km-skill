@@ -127,6 +127,55 @@ print(f'URL: {d.get(\"_links\",{}).get(\"base\",\"\")}{d.get(\"_links\",{}).get(
   fi
 }
 
+km_search() {
+  local title="" space="" limit="10"
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --title=*)  title="${1#--title=}" ;;
+      --space=*)  space="${1#--space=}" ;;
+      --limit=*)  limit="${1#--limit=}" ;;
+      *) echo "Unknown option: $1"; return 1 ;;
+    esac
+    shift
+  done
+  space="${space:-$(km_yaml_get default_space_key)}"
+  local encoded_title
+  encoded_title=$(python3 -c "import urllib.parse; print(urllib.parse.quote('$title'))")
+  local resp
+  resp=$(km_api_call GET "/content?spaceKey=${space}&title=${encoded_title}&limit=${limit}")
+  if [ -t 1 ]; then
+    python3 -c "
+import json, sys
+d=json.load(sys.stdin)
+for r in d.get('results',[]):
+  print(f'{r[\"id\"]:15s}  {r[\"type\"]:9s}  {r[\"title\"]}')
+print(f'Total: {d.get(\"size\",0)}')
+" <<< "$resp"
+  else
+    echo "$resp"
+  fi
+}
+
+km_get() {
+  local id="$1"
+  local resp
+  resp=$(km_api_call GET "/content/${id}?expand=version,body.storage")
+  if [ -t 1 ]; then
+    python3 -c "
+import json, sys
+d=json.load(sys.stdin)
+print(f'ID:      {d.get(\"id\",\"?\")}')
+print(f'Title:   {d.get(\"title\",\"?\")}')
+print(f'Type:    {d.get(\"type\",\"?\")}')
+print(f'Space:   {d.get(\"space\",{}).get(\"key\",\"?\")}')
+print(f'Version: {d.get(\"version\",{}).get(\"number\",\"?\")}')
+print(f'URL:     {d.get(\"_links\",{}).get(\"base\",\"\")}{d.get(\"_links\",{}).get(\"webui\",\"?\")}')
+" <<< "$resp"
+  else
+    echo "$resp"
+  fi
+}
+
 case "${1:-help}" in
   config)
     shift
@@ -139,6 +188,10 @@ case "${1:-help}" in
     esac ;;
   create)
     shift; km_create "$@" ;;
+  search)
+    shift; km_search "$@" ;;
+  get)
+    shift; km_get "$@" ;;
   help|--help|-h)
     echo "km — Confluence KM CLI"
     echo "Commands: config, create, update, search, get, delete"
